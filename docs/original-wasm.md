@@ -189,6 +189,22 @@ place. Concrete conformance problems:
    `#skyvale` fragment can act as a guest, and a crafted `:answer` from the
    literal coordinator DID can resolve any pending question.
 
+## External relay and website
+
+The module has two unrelated external references:
+
+- The hardcoded bare DID above is an external MA actor/service. `:ask` and
+  `:solve` relay `[:question, id, role, text]` to it, and only `:answer` from
+  that literal DID is accepted. The answers for roles such as `Support`,
+  `Inbox`, `Claude` and `Codex` are produced outside the Wasm module; the
+  module only forwards the role name and question text. The same DID appears
+  as `sv-clock` in `zscheme/village.zscheme`, so the author's deployed actor
+  is shared between clock traffic and the question relay.
+- `https://skyvale-square.job-nestor.workers.dev/visit` is only text in the
+  `:app` reply. `#village` is a client-side fragment of that separate web app
+  and does not occur in the module at all. The module has no WASI or network
+  imports and cannot call the website.
+
 ## How this repository replaces it
 
 The new world keeps the idea but splits it into ordinary lambda-ma kinds and
@@ -198,11 +214,14 @@ actors:
 | --- | --- |
 | Guest seats, room occupancy, notes, work log, room commands | One `/ma/skyvale/room/0.0.1` actor extending `/ma/room/0.0.1`; it uses the inherited single authoritative `children` map, standard h00man presence, standard room `:look` ctx, `:who?`, `:leave`, `:say`/`:emote` event broadcasts, and stores notes/work log as persistent state props published in its room ctx. |
 | Kiri, Sol, Nell, Finn, Mira | Five `/ma/skyvale/citizen/0.0.1` agents extending `/ma/scheme/agent/0.0.1`, each an ordinary room child with a `role` prop and direct `:ask`/`:task` verbs. |
-| AI relay / question answering | `/ma/skyvale/oracle/0.0.1`, a stateful service actor extending `/ma/scheme/state/0.0.1`, addressable by its own full DID-URL; the room answers local questions with the same deterministic rules, so no hardcoded bare DID or bare-DID send remains. |
+| AI relay / question answering | `/ma/skyvale/oracle/0.0.1`, a stateful service actor extending `/ma/scheme/state/0.0.1`, addressable by its own full DID-URL. The room gets that DID-URL as the `oracle-url` init prop, relays `[:question, id, role, text]` to it and only accepts `[:answer, id, text]` from the configured DID-URL; deterministic local rules remain as a fallback. No hardcoded bare DID or bare-DID send remains. |
 | Fixed list of citizens and work status | Room reads its citizen children from the inherited `children` map and exposes work log in its room ctx; no separate seat/work collections. |
 
 The old `zscheme/village.zscheme` file is unrelated client-side operator room
 presentation (the animated Skyvale village); it remains source material for
 the operator animation, not part of the actor implementation.
+
+The external app URL is seeded as the room's `app-text` init prop rather than
+baked into actor code; it is presentation text only.
 
 The detailed actor and bootstrap surface is documented in [../README.md](../README.md).

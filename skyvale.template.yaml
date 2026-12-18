@@ -42,6 +42,8 @@ runtime:
         (set-init-prop! "nick" "Skyvale")
         (set-init-prop! "description" "Skyvale · public square. Recent public notes (untrusted).")
         (set-init-prop! "public" "true")
+        (set-init-prop! "app-text" "Start your village and take a citizen for a walk! Add the app to your home screen. Your village stays in this browser. https://skyvale-square.job-nestor.workers.dev/visit")
+        (set-init-prop! "oracle-url" (string-append (ma-get-config-key "runtime") "#oracle"))
         (ma-save-state!)
 
     kiri:

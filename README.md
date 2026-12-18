@@ -41,7 +41,10 @@ The world uses ordinary lambda-ma kinds rather than one do-everything binary:
   `role` prop and answers `:ask` and `:task` directly.
 - `/ma/skyvale/oracle/0.0.1` — a stateful service actor (not a spatial node)
   for `:ask`, `:question`, `:help`. It uses deterministic local rules; no
-  hardcoded bare DID or external network dependency is required.
+  hardcoded bare DID or external network dependency is required. The room
+  receives its full DID-URL as the `oracle-url` init prop and relays
+  `[:question, id, role, text]` to it, accepting `[:answer, id, text]` only
+  from that configured DID-URL.
 
 ### Skyvale room commands
 
@@ -50,7 +53,8 @@ The world uses ordinary lambda-ma kinds rather than one do-everything binary:
 | `:help`, `:app` | `[:ok, text]` |
 | `:enter` | standard room entry: commits h00man child and replies `[:ok, ctx]` |
 | `:leave` | standard room leave |
-| `:say <text…>` | `[:ok, "Posted to the public square. Read with :look."]`; requires visible presence and 1–140 characters |
+| `:say <text…>` | `[:ok, "Posted to the public square. Read with :look."]`; requires visible presence and 1–140 characters; broadcasts `[:event, :say, ctx, text]` |
+| `:emote <text…>` | standard room emote broadcast `[:event, :emote, ctx, text]`; requires visible presence |
 | `:look` | `[:ok, room-ctx]` with `children`, `exits`, `notes`, `work-log` |
 | `:notes` | formatted note ledger text |
 | `:work` | `[:ok, status-text]` from the work log |
@@ -58,14 +62,27 @@ The world uses ordinary lambda-ma kinds rather than one do-everything binary:
 | `:task sum <n…>` | `[:ok, "Finn · <sum>"]` |
 | `:task count <w…>` | `[:ok, "Mira · N words, M characters"]` |
 | `:task sort <w…>` | `[:ok, "Nell · <ASCII-sorted words>"]` |
-| `:ask <citizen> <question…>` | `[:ok, "<citizen> · <answer>"]` |
-| `:solve <text…>` | `[:ok, "<next citizen> · <answer>"]` |
+| `:ask <citizen> <question…>` | With `oracle-url` configured: sends `[:question, id, citizen, text]` to it, stores the pending question in room state, and replies `[:ok, "<citizen> · question <id> queued."]`; the later `[:answer, id, text]` is forwarded to the asker as `[:answer, id, "<citizen> · <answer>"]`. Without it: immediate local `[:ok, "<citizen> · <answer>"]`. |
+| `:solve <text…>` | As `:ask`, choosing the next citizen round-robin; replies or queues with the same form. |
 | `:invite <did-url>` | sends `[:visit, <citizen>, <greeting>]` to the full DID-URL |
 | `:visit <citizen> <text>` | welcome greeting |
 
 Citizens answer `:help`, `:about`, `:ask <question>` and
 `:task <sum|count|sort> <words…>`. The oracle answers `:ask <question>` and
 `[:question, id, role, text] -> [:answer, id, answer]`, plus `:help`.
+
+### Init props and room state
+
+The bootstrap template seeds the presentation and service defaults at init
+rather than in actor code:
+
+- `app-text` — the `:app` reply text, including the optional external app URL.
+- `oracle-url` — the full DID-URL of the question service
+  (`<runtime>#oracle` by default); it must include a fragment so `ma-send!`
+  targets are full DID-URLs.
+
+Room-local state lives in entity props only: `notes`, `work-log`,
+`solve-cursor`, `question-counter` and `pending-questions`.
 
 ## Build and test
 
@@ -94,8 +111,12 @@ Generated `dist/` content and `harness/target/` are not meant to be committed.
 - `:look` returns the standard room ctx instead of formatted prose; `:notes`
   provides the prose ledger form.
 - `:emote` is the standard room emote broadcast, not a public-note alias.
-- `:ask`/`:solve` answer immediately using deterministic local rules instead
-  of an in-memory pending-question table and a hardcoded bare-DID coordinator.
+- `:ask`/`:solve` use a configured full-DID-URL oracle service prop seeded at
+  init, with deterministic local rules as the fallback when no service is
+  configured. Pending questions live in persisted room state rather than a
+  static in-memory table, and no hardcoded bare-DID coordinator remains.
+- The `:app` text (and its external website URL) is an init prop rather than
+  a literal inside actor code; the URL is only prose and never called.
 - `:invite` takes an explicit full DID-URL rather than the literal string
   `skyvale`; no bare DID is ever a message target.
 - Every publish carries the full DID-URL of the sending actor, and the room

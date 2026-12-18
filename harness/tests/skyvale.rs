@@ -69,6 +69,21 @@ fn eval_int(src: &str, env: &Rc<ma_scheme_actor::env::Env>) -> i64 {
     }
 }
 
+fn list_items(v: &Value) -> Vec<Value> {
+    let mut out = Vec::new();
+    let mut cur = v.clone();
+    loop {
+        match cur {
+            Value::Pair(pair) => {
+                out.push(pair.0.clone());
+                cur = pair.1.clone();
+            }
+            _ => break,
+        }
+    }
+    out
+}
+
 const STUBS: &str = r#"
 (define (ma-send! target term)
   (inc-prop! "sent-count" 1)
@@ -198,12 +213,12 @@ fn room_presence_say_notes_and_look_use_the_standard_room_map() {
         ),
     );
     eval_all("(on-message m-enter)", &env).unwrap();
-    assert!(eval_bool("(equal? (car (get-prop \"reply-term:1\")) :ok)", &env));
+    assert!(eval_bool(
+        "(equal? (car (get-prop \"reply-term:1\")) :ok)",
+        &env
+    ));
     assert_eq!(
-        eval_string(
-            "(ctx-text (child-ctx \"did:ma:alice\") \"kind\")",
-            &env
-        ),
+        eval_string("(ctx-text (child-ctx \"did:ma:alice\") \"kind\")", &env),
         "h00man"
     );
 
@@ -216,7 +231,10 @@ fn room_presence_say_notes_and_look_use_the_standard_room_map() {
         ),
     );
     eval_all("(on-message m-say)", &env).unwrap();
-    assert!(eval_bool("(equal? (car (get-prop \"reply-term:2\")) :ok)", &env));
+    assert!(eval_bool(
+        "(equal? (car (get-prop \"reply-term:2\")) :ok)",
+        &env
+    ));
     assert_eq!(
         eval_string("(car (cdr (get-prop \"reply-term:2\")))", &env),
         "Posted to the public square. Read with :look."
@@ -236,7 +254,10 @@ fn room_presence_say_notes_and_look_use_the_standard_room_map() {
         ),
     );
     eval_all("(on-message m-look)", &env).unwrap();
-    assert!(eval_bool("(equal? (car (get-prop \"reply-term:3\")) :ok)", &env));
+    assert!(eval_bool(
+        "(equal? (car (get-prop \"reply-term:3\")) :ok)",
+        &env
+    ));
     assert_eq!(
         eval_string(
             "(ctx-text (car (cdr (get-prop \"reply-term:3\"))) \"protocol\")",
@@ -276,7 +297,10 @@ fn room_say_requires_visible_presence_and_bounds_the_note() {
         ),
     );
     eval_all("(on-message m-say)", &env).unwrap();
-    assert!(eval_bool("(equal? (car (get-prop \"reply-term:1\")) :error)", &env));
+    assert!(eval_bool(
+        "(equal? (car (get-prop \"reply-term:1\")) :error)",
+        &env
+    ));
 
     env.define(
         Rc::from("m-enter"),
@@ -297,7 +321,10 @@ fn room_say_requires_visible_presence_and_bounds_the_note() {
         ),
     );
     eval_all("(on-message m-longsay)", &env).unwrap();
-    assert!(eval_bool("(equal? (car (get-prop \"reply-term:3\")) :error)", &env));
+    assert!(eval_bool(
+        "(equal? (car (get-prop \"reply-term:3\")) :error)",
+        &env
+    ));
     assert_eq!(
         eval_string("(car (cdr (get-prop \"reply-term:3\")))", &env),
         "Public notes must contain 1 to 140 bytes."
@@ -337,7 +364,10 @@ fn room_tasks_work_log_ask_solve_and_who() {
     );
     eval_all("(on-message m-work)", &env).unwrap();
     let work = eval_string("(car (cdr (get-prop \"reply-term:2\")))", &env);
-    assert!(work.contains("Finn · sum · completed a guest task"), "{work}");
+    assert!(
+        work.contains("Finn · sum · completed a guest task"),
+        "{work}"
+    );
 
     env.define(
         Rc::from("m-count"),
@@ -418,6 +448,169 @@ fn room_tasks_work_log_ask_solve_and_who() {
     assert_eq!(
         eval_string("(car (cdr (get-prop \"reply-term:7\")))", &env),
         "Kiri, Sol, Nell, Finn and Mira · 0 guest seats in use."
+    );
+}
+
+#[test]
+fn room_say_and_emote_broadcast_standard_room_events() {
+    let env = room_env();
+    env.define(
+        Rc::from("m-enter"),
+        sample_msg(
+            "did:ma:alice",
+            "did:ma:runtime#skyvale",
+            Value::symbol(":enter"),
+        ),
+    );
+    eval_all("(on-message m-enter)", &env).unwrap();
+    let before = eval_int("(get-prop \"sent-count\")", &env);
+
+    env.define(
+        Rc::from("m-say"),
+        sample_msg(
+            "did:ma:alice",
+            "did:ma:runtime#skyvale",
+            Value::list(vec![Value::symbol(":say"), Value::str("hello")]),
+        ),
+    );
+    eval_all("(on-message m-say)", &env).unwrap();
+    env.define(
+        Rc::from("m-emote"),
+        sample_msg(
+            "did:ma:alice",
+            "did:ma:runtime#skyvale",
+            Value::list(vec![Value::symbol(":emote"), Value::str("waves")]),
+        ),
+    );
+    eval_all("(on-message m-emote)", &env).unwrap();
+    assert!(eval_bool("(equal? (get-prop \"reply-term:3\") :ok)", &env));
+
+    let after = eval_int("(get-prop \"sent-count\")", &env);
+    let mut saw_say = false;
+    let mut saw_emote = false;
+    for i in (before + 1)..=after {
+        let term = eval_all(&format!("(get-prop \"sent-term:{i}\")"), &env).unwrap();
+        let items = list_items(&term);
+        if items.len() == 4
+            && items[0] == Value::symbol(":event")
+            && items[1] == Value::symbol(":say")
+            && items[3] == Value::str("hello")
+        {
+            saw_say = true;
+        }
+        if items.len() == 4
+            && items[0] == Value::symbol(":event")
+            && items[1] == Value::symbol(":emote")
+            && items[3] == Value::str("waves")
+        {
+            saw_emote = true;
+        }
+    }
+    assert!(saw_say, "missing :event :say broadcast");
+    assert!(saw_emote, "missing :event :emote broadcast");
+    assert_eq!(
+        eval_string("(map-ref (car (get-prop \"notes\")) \"text\" \"\")", &env),
+        "hello"
+    );
+    assert_eq!(eval_int("(list-length (get-prop \"notes\"))", &env), 1);
+}
+
+#[test]
+fn room_relays_questions_to_configured_oracle_and_delivers_answers() {
+    let env = room_env();
+    eval_all(
+        r#"(set-init-prop! "oracle-url" "did:ma:runtime#oracle")"#,
+        &env,
+    )
+    .unwrap();
+    env.define(
+        Rc::from("m-ask"),
+        sample_msg(
+            "did:ma:alice",
+            "did:ma:runtime#skyvale",
+            Value::list(vec![
+                Value::symbol(":ask"),
+                Value::str("Kiri"),
+                Value::str("What is a rainbow?"),
+            ]),
+        ),
+    );
+    eval_all("(on-message m-ask)", &env).unwrap();
+    let ack = eval_string("(car (cdr (get-prop \"reply-term:1\")))", &env);
+    assert!(ack.contains("queued"), "{ack}");
+    assert_eq!(
+        eval_string("(get-prop \"sent-target:1\")", &env),
+        "did:ma:runtime#oracle"
+    );
+    let qid = eval_string("(car (cdr (get-prop \"sent-term:1\")))", &env);
+    assert_eq!(qid, "1-test-msg");
+    assert_eq!(
+        eval_string("(car (cdr (cdr (get-prop \"sent-term:1\"))))", &env),
+        "Kiri"
+    );
+    assert_eq!(
+        eval_string("(car (cdr (cdr (cdr (get-prop \"sent-term:1\")))))", &env),
+        "What is a rainbow?"
+    );
+
+    env.define(
+        Rc::from("m-bad-answer"),
+        sample_msg(
+            "did:ma:runtime#other",
+            "did:ma:runtime#skyvale",
+            Value::list(vec![
+                Value::symbol(":answer"),
+                Value::str(qid.as_str()),
+                Value::str("not the oracle"),
+            ]),
+        ),
+    );
+    eval_all("(on-message m-bad-answer)", &env).unwrap();
+    assert!(eval_bool(
+        "(equal? (car (get-prop \"reply-term:2\")) :error)",
+        &env
+    ));
+    assert_eq!(
+        eval_int("(list-length (get-prop \"pending-questions\"))", &env),
+        1
+    );
+
+    env.define(
+        Rc::from("m-answer"),
+        sample_msg(
+            "did:ma:runtime#oracle",
+            "did:ma:runtime#skyvale",
+            Value::list(vec![
+                Value::symbol(":answer"),
+                Value::str(qid.as_str()),
+                Value::str("A rainbow is sunlight split into colours by falling water drops."),
+            ]),
+        ),
+    );
+    eval_all("(on-message m-answer)", &env).unwrap();
+    assert!(eval_bool(
+        "(equal? (car (get-prop \"reply-term:3\")) :ok)",
+        &env
+    ));
+    assert_eq!(
+        eval_int("(list-length (get-prop \"pending-questions\"))", &env),
+        0
+    );
+    assert_eq!(
+        eval_string("(get-prop \"sent-target:2\")", &env),
+        "did:ma:alice"
+    );
+    assert!(eval_bool(
+        "(equal? (car (get-prop \"sent-term:2\")) :answer)",
+        &env
+    ));
+    assert_eq!(
+        eval_string("(car (cdr (get-prop \"sent-term:2\")))", &env),
+        qid
+    );
+    assert_eq!(
+        eval_string("(car (cdr (cdr (get-prop \"sent-term:2\"))))", &env),
+        "Kiri · A rainbow is sunlight split into colours by falling water drops."
     );
 }
 

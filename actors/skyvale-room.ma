@@ -127,7 +127,56 @@
   (let ((configured (get-prop "app-text")))
     (if (non-empty-string? configured)
         configured
-        "Start your village and take a citizen for a walk! Add the app to your home screen. Your village stays in this browser. https://skyvale-square.job-nestor.workers.dev/visit")))
+        "Start your village and take a citizen for a walk!")))
+
+; The question service is a full DID-URL seeded at init, never a literal target
+; in actor code. ma-send! requires a full DID-URL with a fragment.
+(define (skyvale-oracle-url)
+  (let ((configured (get-prop "oracle-url")))
+    (if (and (non-empty-string? configured)
+             (is-did-url? configured)
+             (string-contains? "#" configured))
+        configured
+        #f)))
+
+(define (skyvale-next-question-id msg)
+  (let* ((counter (let ((value (get-prop "question-counter")))
+                    (if (number? value) (+ value 1) 1))))
+    (set-prop! "question-counter" counter)
+    (string-append (number->string counter) "-" (msg-id msg))))
+
+(define (skyvale-remember-question! id asker role)
+  (let ((next (skyvale-trim-list
+                (list-append (skyvale-prop-list "pending-questions")
+                             (list (make-map "id" id "asker" asker "role" role)))
+                32)))
+    (set-prop! "pending-questions" next)
+    (ma-save-state!)))
+
+(define (skyvale-pending-entry id)
+  (let loop ((entries (skyvale-prop-list "pending-questions")))
+    (cond ((null? entries) #f)
+          ((equal? (map-ref (car entries) "id" "") id) (car entries))
+          (else (loop (cdr entries))))))
+
+(define (skyvale-forget-pending! id)
+  (let loop ((entries (skyvale-prop-list "pending-questions")) (kept '()))
+    (cond ((null? entries)
+           (set-prop! "pending-questions" (reverse kept))
+           (ma-save-state!))
+          ((equal? (map-ref (car entries) "id" "") id)
+           (loop (cdr entries) kept))
+          (else
+           (loop (cdr entries) (cons (car entries) kept))))))
+
+(define (skyvale-answer-question! msg label question)
+  (let ((service (skyvale-oracle-url)))
+    (if service
+        (let ((id (skyvale-next-question-id msg)))
+          (skyvale-remember-question! id (msg-from msg) label)
+          (ma-send! service (list :question id label question))
+          (reply-ok-with msg (string-append label " · question " id " queued.")))
+        (reply-ok-with msg (string-append label " · " (skyvale-answer label question))))))
 
 (define (skyvale-handle-say! args msg)
   (let ((text (join-words args))
@@ -169,16 +218,35 @@
        (reply-error msg "usage: :ask <citizen> <question>"))
       (else
        (let ((label (skyvale-citizen-label-for target)))
-         (reply-ok-with msg
-           (string-append label " · " (skyvale-answer label question))))))))
+         (skyvale-answer-question! msg label question))))))
 
 (define (skyvale-handle-solve! args msg)
   (let ((question (join-words args)))
     (if (not (non-empty-string? question))
         (reply-error msg "usage: :solve <text>")
         (let ((label (skyvale-next-solve-role)))
-          (reply-ok-with msg
-            (string-append label " · " (skyvale-answer label question)))))))
+          (skyvale-answer-question! msg label question)))))
+
+(define (skyvale-handle-answer! args msg)
+  (let ((service (skyvale-oracle-url)))
+    (cond
+      ((not service)
+       (reply-error msg "no question service is configured"))
+      ((not (same-actor? (msg-from msg) service))
+       (reply-error msg "only the configured question service may answer"))
+      ((< (list-length args) 2)
+       (reply-error msg "usage: :answer <id> <text>"))
+      (else
+       (let* ((id (car args))
+              (text (join-words (cdr args)))
+              (entry (skyvale-pending-entry id)))
+         (if (not entry)
+             (reply-error msg "unknown or expired question")
+             (begin
+               (skyvale-forget-pending! id)
+               (let ((answer (string-append (map-ref entry "role" "") " · " text)))
+                 (ma-send! (map-ref entry "asker" "") (list :answer id answer))
+                 (reply-ok-with msg "Answer delivered.")))))))))
 
 (define (skyvale-handle-invite! args msg)
   (let ((target (if (null? args) #f (car args))))
@@ -219,6 +287,7 @@
 (set-cmd-method! :ask skyvale-handle-ask!)
 (set-cmd-method! :solve skyvale-handle-solve!)
 (set-cmd-method! :invite skyvale-handle-invite!)
+(set-internal-rpc-method! :answer skyvale-handle-answer!)
 
 (set-cmd-method! :visit
   (lambda (args msg)
