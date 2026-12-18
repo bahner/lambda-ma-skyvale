@@ -48,6 +48,22 @@ fn sample_msg(from: &str, to: &str, content: Value) -> Value {
     }))
 }
 
+fn say_event(
+    env: &Rc<ma_scheme_actor::env::Env>,
+    actor: &str,
+    protocol: &str,
+    text: &str,
+) -> Value {
+    let escaped = text.replace('\\', "\\\\").replace('"', "\\\"");
+    eval_all(
+        &format!(
+            "(list :event :say (make-map \"actor\" \"{actor}\" \"protocol\" \"{protocol}\") \"{escaped}\")"
+        ),
+        env,
+    )
+    .unwrap()
+}
+
 fn eval_string(src: &str, env: &Rc<ma_scheme_actor::env::Env>) -> String {
     match eval_all(src, env).unwrap() {
         Value::Str(s) => s.to_string(),
@@ -286,7 +302,7 @@ fn room_presence_say_notes_and_look_use_the_standard_room_map() {
 }
 
 #[test]
-fn room_say_requires_visible_presence_and_bounds_the_note() {
+fn room_say_requires_visible_presence_and_rejects_empty_note() {
     let env = room_env();
     env.define(
         Rc::from("m-say"),
@@ -322,12 +338,30 @@ fn room_say_requires_visible_presence_and_bounds_the_note() {
     );
     eval_all("(on-message m-longsay)", &env).unwrap();
     assert!(eval_bool(
-        "(equal? (car (get-prop \"reply-term:3\")) :error)",
+        "(equal? (car (get-prop \"reply-term:3\")) :ok)",
         &env
     ));
     assert_eq!(
-        eval_string("(car (cdr (get-prop \"reply-term:3\")))", &env),
-        "Public notes must contain 1 to 140 bytes."
+        eval_string("(map-ref (car (get-prop \"notes\")) \"text\" \"\")", &env),
+        long
+    );
+
+    env.define(
+        Rc::from("m-emptysay"),
+        sample_msg(
+            "did:ma:bob",
+            "did:ma:runtime#skyvale",
+            Value::list(vec![Value::symbol(":say"), Value::str("")]),
+        ),
+    );
+    eval_all("(on-message m-emptysay)", &env).unwrap();
+    assert!(eval_bool(
+        "(equal? (car (get-prop \"reply-term:4\")) :error)",
+        &env
+    ));
+    assert_eq!(
+        eval_string("(car (cdr (get-prop \"reply-term:4\")))", &env),
+        "Public notes must not be empty."
     );
 }
 
@@ -665,6 +699,165 @@ fn citizen_agent_answers_its_own_ask_and_task_verbs() {
     let help = eval_string("(car (cdr (get-prop \"reply-term:3\")))", &env);
     assert!(help.contains(":ask <question>"), "{help}");
     assert!(help.contains(":task <sum|count|sort>"), "{help}");
+}
+
+#[test]
+fn citizen_answers_when_addressed_in_a_room_say() {
+    let env = citizen_env();
+    eval_all(
+        r#"
+        (set-prop! "upstream-url" "did:ma:upstream#skyvale")
+        "#,
+        &env,
+    )
+    .unwrap();
+
+    // Prefixed (case-insensitively) with the citizen name: only Kiri reacts,
+    // even though Sol is also named later in the text.
+    env.define(
+        Rc::from("m-event"),
+        sample_msg(
+            "did:ma:runtime#skyvale",
+            "did:ma:runtime#kiri",
+            say_event(
+                &env,
+                "did:ma:alice",
+                "/ma/agent/0.0.1",
+                "kiri hvor stor er regnbuen fra Sol?",
+            ),
+        ),
+    );
+    eval_all("(on-message m-event)", &env).unwrap();
+    assert_eq!(eval_int("(get-prop \"sent-count\")", &env), 1);
+    assert_eq!(
+        eval_string("(get-prop \"skyvale-room\")", &env),
+        "did:ma:runtime#skyvale"
+    );
+    assert_eq!(
+        eval_string("(get-prop \"sent-target:1\")", &env),
+        "did:ma:upstream#skyvale"
+    );
+    assert!(eval_bool(
+        "(equal? (get-prop \"sent-term:1\") (list :ask \"Kiri\" \"kiri hvor stor er regnbuen fra Sol?\"))",
+        &env
+    ));
+
+    // The name later in the text is not an address.
+    env.define(
+        Rc::from("m-late-name"),
+        sample_msg(
+            "did:ma:runtime#skyvale",
+            "did:ma:runtime#kiri",
+            say_event(
+                &env,
+                "did:ma:alice",
+                "/ma/agent/0.0.1",
+                "Hva sier du, Kiri?",
+            ),
+        ),
+    );
+    eval_all("(on-message m-late-name)", &env).unwrap();
+    assert_eq!(eval_int("(get-prop \"sent-count\")", &env), 1);
+
+    // A name prefix inside a longer word is not an address either.
+    env.define(
+        Rc::from("m-kirill"),
+        sample_msg(
+            "did:ma:runtime#skyvale",
+            "did:ma:runtime#kiri",
+            say_event(
+                &env,
+                "did:ma:alice",
+                "/ma/agent/0.0.1",
+                "Kirill, hva sier du?",
+            ),
+        ),
+    );
+    eval_all("(on-message m-kirill)", &env).unwrap();
+    assert_eq!(eval_int("(get-prop \"sent-count\")", &env), 1);
+
+    // Speech from another citizen never triggers a reply loop.
+    env.define(
+        Rc::from("m-citizen-say"),
+        sample_msg(
+            "did:ma:runtime#skyvale",
+            "did:ma:runtime#kiri",
+            say_event(
+                &env,
+                "did:ma:runtime#sol",
+                "/ma/skyvale/citizen/0.0.1",
+                "Kiri hva sier du?",
+            ),
+        ),
+    );
+    eval_all("(on-message m-citizen-say)", &env).unwrap();
+    assert_eq!(eval_int("(get-prop \"sent-count\")", &env), 1);
+
+    // A bare text answer from the upstream is said back into the room, with
+    // any role prefix stripped.
+    env.define(
+        Rc::from("m-reply"),
+        sample_msg(
+            "did:ma:upstream#skyvale",
+            "did:ma:runtime#kiri",
+            Value::str("Kiri · Regnbuen er 1,5 meter."),
+        ),
+    );
+    eval_all("(on-message m-reply)", &env).unwrap();
+    assert_eq!(eval_int("(get-prop \"sent-count\")", &env), 2);
+    assert_eq!(
+        eval_string("(get-prop \"sent-target:2\")", &env),
+        "did:ma:runtime#skyvale"
+    );
+    assert!(eval_bool(
+        "(equal? (get-prop \"sent-term:2\") (list :say \"Regnbuen er 1,5 meter.\"))",
+        &env
+    ));
+
+    // An error term from the upstream is also said in the room.
+    env.define(
+        Rc::from("m-upstream-error"),
+        sample_msg(
+            "did:ma:upstream#skyvale",
+            "did:ma:runtime#kiri",
+            Value::list(vec![Value::symbol(":error"), Value::str("boom")]),
+        ),
+    );
+    eval_all("(on-message m-upstream-error)", &env).unwrap();
+    assert_eq!(eval_int("(get-prop \"sent-count\")", &env), 3);
+    assert!(eval_bool(
+        "(equal? (get-prop \"sent-term:3\") (list :say \"upstream error: boom\"))",
+        &env
+    ));
+
+    // A reply from a different DID is ignored.
+    env.define(
+        Rc::from("m-spoof"),
+        sample_msg(
+            "did:ma:other#skyvale",
+            "did:ma:runtime#kiri",
+            Value::str("falskt"),
+        ),
+    );
+    eval_all("(on-message m-spoof)", &env).unwrap();
+    assert_eq!(eval_int("(get-prop \"sent-count\")", &env), 3);
+
+    // With no upstream configured, a mention produces a visible error say.
+    eval_all("(set-prop! \"upstream-url\" \"\")", &env).unwrap();
+    env.define(
+        Rc::from("m-no-upstream"),
+        sample_msg(
+            "did:ma:runtime#skyvale",
+            "did:ma:runtime#kiri",
+            say_event(&env, "did:ma:alice", "/ma/agent/0.0.1", "Kiri er du der?"),
+        ),
+    );
+    eval_all("(on-message m-no-upstream)", &env).unwrap();
+    assert_eq!(eval_int("(get-prop \"sent-count\")", &env), 4);
+    assert!(eval_bool(
+        "(equal? (get-prop \"sent-term:4\") (list :say \"upstream is not configured (set upstream-url)\"))",
+        &env
+    ));
 }
 
 #[test]

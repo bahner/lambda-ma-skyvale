@@ -38,7 +38,12 @@ The world uses ordinary lambda-ma kinds rather than one do-everything binary:
   `[:event, :say, ctx, text]`, and replies with the public-square notice. The
   room ctx adds `notes` and `work-log` alongside the inherited room fields.
 - `/ma/skyvale/citizen/0.0.1` — one movable free agent per citizen. Each has a
-  `role` prop and answers `:ask` and `:task` directly.
+  `role` prop and answers `:ask` and `:task` directly. It also listens to room
+  `:say` broadcasts: when a guest's say starts with the citizen's role, nick
+  or name (case-insensitive, followed by whitespace or punctuation) and
+  `upstream-url` is configured, it forwards the text to that upstream as
+  `[:ask, <role>, <text>]` and speaks a plain-text answer back into its
+  current room as `:say`.
 - `/ma/skyvale/oracle/0.0.1` — a stateful service actor (not a spatial node)
   for `:ask`, `:question`, `:help`. It uses deterministic local rules; no
   hardcoded bare DID or external network dependency is required. The room
@@ -53,7 +58,7 @@ The world uses ordinary lambda-ma kinds rather than one do-everything binary:
 | `:help`, `:app` | `[:ok, text]` |
 | `:enter` | standard room entry: commits h00man child and replies `[:ok, ctx]` |
 | `:leave` | standard room leave |
-| `:say <text…>` | `[:ok, "Posted to the public square. Read with :look."]`; requires visible presence and 1–140 characters; broadcasts `[:event, :say, ctx, text]` |
+| `:say <text…>` | `[:ok, "Posted to the public square. Read with :look."]`; requires visible presence and non-empty text; broadcasts `[:event, :say, ctx, text]` |
 | `:emote <text…>` | standard room emote broadcast `[:event, :emote, ctx, text]`; requires visible presence |
 | `:look` | `[:ok, room-ctx]` with `children`, `exits`, `notes`, `work-log` |
 | `:notes` | formatted note ledger text |
@@ -68,7 +73,11 @@ The world uses ordinary lambda-ma kinds rather than one do-everything binary:
 | `:visit <citizen> <text>` | welcome greeting |
 
 Citizens answer `:help`, `:about`, `:ask <question>` and
-`:task <sum|count|sort> <words…>`. The oracle answers `:ask <question>` and
+`:task <sum|count|sort> <words…>`, and they react to a room `:say` that
+starts with their name. The upstream reply is assumed to be a plain text
+string from the configured `upstream-url` DID; an unanswered/empty reply or a
+missing `upstream-url` is said into the room so it is visible while the
+integration is new. The oracle answers `:ask <question>` and
 `[:question, id, role, text] -> [:answer, id, answer]`, plus `:help`.
 
 ### Init props and room state
@@ -80,6 +89,11 @@ rather than in actor code:
 - `oracle-url` — the full DID-URL of the question service
   (`<runtime>#oracle` by default); it must include a fragment so `ma-send!`
   targets are full DID-URLs.
+- `upstream-url` (citizens) — optional full DID-URL of the AI gateway. When
+  set, a citizen addressed at the start of a room `:say` forwards the text as
+  `[:ask, <role>, <text>]` and turns a plain-text answer (or `:ok`/`:answer`
+  term) from that DID into a room `:say`. Absent or invalid disables
+  forwarding and says a visible error into the room.
 
 Room-local state lives in entity props only: `notes`, `work-log`,
 `solve-cursor`, `question-counter` and `pending-questions`.
@@ -117,6 +131,8 @@ Generated `dist/` content and `harness/target/` are not meant to be committed.
   static in-memory table, and no hardcoded bare-DID coordinator remains.
 - The `:app` text (and its external website URL) is an init prop rather than
   a literal inside actor code; the URL is only prose and never called.
+- `:say` no longer enforces the original 140-byte note limit; that limit
+  belonged to the upstream web GUI, which this world does not interface.
 - `:invite` takes an explicit full DID-URL rather than the literal string
   `skyvale`; no bare DID is ever a message target.
 - Every publish carries the full DID-URL of the sending actor, and the room

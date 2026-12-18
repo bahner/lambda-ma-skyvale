@@ -184,8 +184,8 @@
     (cond
       ((not (map? ctx))
        (reply-error msg "Enter visibly before posting to the square."))
-      ((or (equal? text "") (> (string-length text) 140))
-       (reply-error msg "Public notes must contain 1 to 140 bytes."))
+      ((equal? text "")
+       (reply-error msg "Public notes must not be empty."))
       (else
        (begin
          (skyvale-store-note! ctx text)

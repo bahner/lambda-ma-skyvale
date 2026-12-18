@@ -111,6 +111,33 @@
        (if (number? v) (number->string v) #f)))
     (else #f)))
 
+(define skyvale-name-delimiters " ,.;:!?()-")
+
+(define (skyvale-text-addressed? text name)
+  (let ((trimmed (string-trim text)))
+    (if (and (non-empty-string? trimmed)
+             (non-empty-string? name))
+        (let* ((lower-text (string-downcase trimmed))
+               (lower-name (string-downcase name))
+               (n (string-length lower-name)))
+          (if (and (>= (string-length lower-text) n)
+                   (equal? (substring lower-text 0 n) lower-name))
+              (let ((rest (substring lower-text n (string-length lower-text))))
+                (or (equal? rest "")
+                    (string-contains? (substring rest 0 1)
+                                      skyvale-name-delimiters)))
+              #f))
+        #f)))
+
+(define (skyvale-strip-prefix prefix text)
+  (if (and (string? prefix)
+           (string? text)
+           (>= (string-length text) (string-length prefix))
+           (equal? (string-downcase (substring text 0 (string-length prefix)))
+                   (string-downcase prefix)))
+      (substring text (string-length prefix) (string-length text))
+      text))
+
 (define (skyvale-answer role question)
   (let ((q (string-downcase (string-trim question))))
     (cond

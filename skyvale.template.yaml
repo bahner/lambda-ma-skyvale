@@ -31,9 +31,6 @@ runtime:
     root:
       kind: /ma/root/0.0.1
       acl: open
-      init: |
-        (set-init-prop! "start" (string-append (ma-get-config-key "runtime") "#skyvale"))
-        (ma-save-state!)
 
     skyvale:
       kind: /ma/skyvale/room/0.0.1
@@ -49,6 +46,9 @@ runtime:
         (set-init-prop! "oracle-url" (string-append (ma-get-config-key "runtime") "#oracle"))
         (ma-save-state!)
 
+    # Optional per-citizen AI upstream gateway (full DID-URL). A citizen named
+    # at the start of a room :say forwards that text to this gateway and says
+    # its reply back in the room. Remove to disable forwarding.
     kiri:
       kind: /ma/skyvale/citizen/0.0.1
       acl: open
@@ -57,6 +57,7 @@ runtime:
         (set-init-prop! "nick" "Kiri")
         (set-init-prop! "role" "Kiri")
         (set-init-prop! "description" "A Skyvale citizen who helps guests think things through.")
+        (set-init-prop! "upstream-url" "did:ma:k51qzi5uqu5djkfqg6jyc4vhoz1qkypjtetx6bqh9l0eoo90cxn8lunlmhm11u#skyvale")
         (enter (string-append (ma-get-config-key "runtime") "#skyvale"))
 
     sol:
@@ -67,6 +68,7 @@ runtime:
         (set-init-prop! "nick" "Sol")
         (set-init-prop! "role" "Sol")
         (set-init-prop! "description" "A Skyvale citizen who works problems out with guests.")
+        (set-init-prop! "upstream-url" "did:ma:k51qzi5uqu5djkfqg6jyc4vhoz1qkypjtetx6bqh9l0eoo90cxn8lunlmhm11u#skyvale")
         (enter (string-append (ma-get-config-key "runtime") "#skyvale"))
 
     nell:
@@ -77,6 +79,7 @@ runtime:
         (set-init-prop! "nick" "Nell")
         (set-init-prop! "role" "Nell")
         (set-init-prop! "description" "A Skyvale citizen who sorts words and ideas.")
+        (set-init-prop! "upstream-url" "did:ma:k51qzi5uqu5djkfqg6jyc4vhoz1qkypjtetx6bqh9l0eoo90cxn8lunlmhm11u#skyvale")
         (enter (string-append (ma-get-config-key "runtime") "#skyvale"))
 
     finn:
@@ -87,6 +90,7 @@ runtime:
         (set-init-prop! "nick" "Finn")
         (set-init-prop! "role" "Finn")
         (set-init-prop! "description" "A Skyvale citizen who adds things up.")
+        (set-init-prop! "upstream-url" "did:ma:k51qzi5uqu5djkfqg6jyc4vhoz1qkypjtetx6bqh9l0eoo90cxn8lunlmhm11u#skyvale")
         (enter (string-append (ma-get-config-key "runtime") "#skyvale"))
 
     mira:
@@ -97,6 +101,7 @@ runtime:
         (set-init-prop! "nick" "Mira")
         (set-init-prop! "role" "Mira")
         (set-init-prop! "description" "A Skyvale citizen who counts words and letters.")
+        (set-init-prop! "upstream-url" "did:ma:k51qzi5uqu5djkfqg6jyc4vhoz1qkypjtetx6bqh9l0eoo90cxn8lunlmhm11u#skyvale")
         (enter (string-append (ma-get-config-key "runtime") "#skyvale"))
 
     oracle:
