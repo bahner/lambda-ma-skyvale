@@ -1,4 +1,5 @@
 IPFS ?= ipfs
+MA ?= ma
 LAMBDA_MA ?= ../lambda-ma
 OUT ?= dist/skyvale.yaml
 CID_DIR ?= dist/cids
@@ -41,8 +42,9 @@ SKYVALE_ROOM_CID_FILE := $(CID_DIR)/skyvale-room.cid
 SKYVALE_CITIZEN_CID_FILE := $(CID_DIR)/skyvale-citizen.cid
 SKYVALE_ORACLE_CID_FILE := $(CID_DIR)/skyvale-oracle.cid
 SKYVALE_CID_FILES := $(SKYVALE_ROOM_CID_FILE) $(SKYVALE_CITIZEN_CID_FILE) $(SKYVALE_ORACLE_CID_FILE)
+KINDS_CID_FILE := $(CID_DIR)/kinds.cid
 
-.PHONY: all publish check test clean show-cids FORCE
+.PHONY: all publish kinds-cid check test clean show-cids FORCE
 
 all: $(OUT)
 
@@ -55,7 +57,8 @@ check: test
 	@echo "checks passed"
 
 publish: $(SCHEME_ACTOR_CID_FILE) $(SCHEME_STDLIB_CID_FILE) $(SCHEME_ACTOR_LIB_CID_FILE) \
-	$(SCHEME_STATE_CID_FILE) $(SCHEME_NODE_CID_FILE) $(BASE_ACTOR_CID_FILES) $(SKYVALE_CID_FILES)
+	$(SCHEME_STATE_CID_FILE) $(SCHEME_NODE_CID_FILE) $(BASE_ACTOR_CID_FILES) $(SKYVALE_CID_FILES) \
+	$(KINDS_CID_FILE)
 
 show-cids: publish
 	@for f in $(CID_DIR)/*.cid; do printf '%s: %s\n' "$$(basename "$$f" .cid)" "$$(cat "$$f")"; done
@@ -168,6 +171,19 @@ $(OUT): skyvale.template.yaml Makefile $(BOOTSTRAP_KIND_FILES) $(SCHEME_ACTOR_CI
 	@if grep -q '__[A-Z0-9_]*__' "$@"; then \
 	  echo "unresolved placeholder in $@" >&2; grep '__[A-Z0-9_]*__' "$@" >&2; exit 1; \
 	fi
+
+$(KINDS_CID_FILE): $(OUT) | $(CID_DIR)
+	tmp="$@.tmp"; \
+	$(MA) --gen-kinds-cid "$(OUT)" | awk '/^bafy/ { cid = $$0 } END { if (cid == "") exit 1; print cid }' > "$$tmp"; \
+	test -s "$$tmp"; \
+	mv "$$tmp" "$@"
+
+kinds-cid: FORCE $(OUT) | $(CID_DIR)
+	@tmp="$(KINDS_CID_FILE).tmp"; \
+	$(MA) --gen-kinds-cid "$(OUT)" | awk '/^bafy/ { cid = $$0 } END { if (cid == "") exit 1; print cid }' > "$$tmp"; \
+	test -s "$$tmp"; \
+	mv "$$tmp" "$(KINDS_CID_FILE)"; \
+	printf '%s\n' "$$(cat "$(KINDS_CID_FILE)")"
 
 clean:
 	rm -rf dist harness/target
