@@ -1,0 +1,4 @@
+protocol: /ma/skyvale/oracle/0.0.1
+extends: /ma/scheme/state/0.0.1
+behaviour:
+  "/": __SKYVALE_ORACLE_BEHAVIOUR_CID__

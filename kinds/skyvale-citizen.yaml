@@ -1,0 +1,4 @@
+protocol: /ma/skyvale/citizen/0.0.1
+extends: /ma/scheme/agent/0.0.1
+behaviour:
+  "/": __SKYVALE_CITIZEN_BEHAVIOUR_CID__

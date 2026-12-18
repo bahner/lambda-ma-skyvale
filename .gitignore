@@ -1,0 +1,5 @@
+target/
+harness/target/
+dist/
+*.cid
+*scheme-actor/target/

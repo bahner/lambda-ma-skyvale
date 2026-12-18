@@ -1,0 +1,8 @@
+[package]
+name = "skyvale-harness"
+version = "0.1.0"
+edition = "2021"
+
+[dependencies]
+ma-scheme-actor = { path = "../../lambda-ma/scheme-actor" }
+ciborium = "0.2"

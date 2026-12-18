@@ -1,0 +1,4 @@
+protocol: /ma/skyvale/room/0.0.1
+extends: /ma/room/0.0.1
+behaviour:
+  "/": __SKYVALE_ROOM_BEHAVIOUR_CID__

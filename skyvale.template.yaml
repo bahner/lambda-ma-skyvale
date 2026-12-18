@@ -1,0 +1,104 @@
+# Skyvale bootstrap template.
+# Edit this file, kinds/*.yaml, or actors/*.ma, then run `make`.
+# Generated output is written to dist/skyvale.yaml.
+
+runtime:
+  grp:
+    owners: []
+
+  acls:
+    open:
+      "*": ["*"]
+    scheduler:
+      "*": [":help"]
+      "#": [":cron", ":interval", ":at", ":random", ":in"]
+      "+owners": [":list"]
+
+  acl:
+    "*":
+      - ipfs
+      - identity-publish
+      - rpc
+
+  kinds:
+  # __KIND_DEFINITIONS__
+
+  entities:
+    scheduler:
+      kind: /ma/scheduler/0.0.1
+      acl: scheduler
+
+    root:
+      kind: /ma/root/0.0.1
+      acl: open
+
+    skyvale:
+      kind: /ma/skyvale/room/0.0.1
+      attributes:
+        genesis: true
+      acl: open
+      init: |
+        (set-init-prop! "name" "Skyvale")
+        (set-init-prop! "nick" "Skyvale")
+        (set-init-prop! "description" "Skyvale · public square. Recent public notes (untrusted).")
+        (set-init-prop! "public" "true")
+        (ma-save-state!)
+
+    kiri:
+      kind: /ma/skyvale/citizen/0.0.1
+      acl: open
+      init: |
+        (set-init-prop! "name" "Kiri")
+        (set-init-prop! "nick" "Kiri")
+        (set-init-prop! "role" "Kiri")
+        (set-init-prop! "description" "A Skyvale citizen who helps guests think things through.")
+        (enter (string-append (ma-get-config-key "runtime") "#skyvale"))
+
+    sol:
+      kind: /ma/skyvale/citizen/0.0.1
+      acl: open
+      init: |
+        (set-init-prop! "name" "Sol")
+        (set-init-prop! "nick" "Sol")
+        (set-init-prop! "role" "Sol")
+        (set-init-prop! "description" "A Skyvale citizen who works problems out with guests.")
+        (enter (string-append (ma-get-config-key "runtime") "#skyvale"))
+
+    nell:
+      kind: /ma/skyvale/citizen/0.0.1
+      acl: open
+      init: |
+        (set-init-prop! "name" "Nell")
+        (set-init-prop! "nick" "Nell")
+        (set-init-prop! "role" "Nell")
+        (set-init-prop! "description" "A Skyvale citizen who sorts words and ideas.")
+        (enter (string-append (ma-get-config-key "runtime") "#skyvale"))
+
+    finn:
+      kind: /ma/skyvale/citizen/0.0.1
+      acl: open
+      init: |
+        (set-init-prop! "name" "Finn")
+        (set-init-prop! "nick" "Finn")
+        (set-init-prop! "role" "Finn")
+        (set-init-prop! "description" "A Skyvale citizen who adds things up.")
+        (enter (string-append (ma-get-config-key "runtime") "#skyvale"))
+
+    mira:
+      kind: /ma/skyvale/citizen/0.0.1
+      acl: open
+      init: |
+        (set-init-prop! "name" "Mira")
+        (set-init-prop! "nick" "Mira")
+        (set-init-prop! "role" "Mira")
+        (set-init-prop! "description" "A Skyvale citizen who counts words and letters.")
+        (enter (string-append (ma-get-config-key "runtime") "#skyvale"))
+
+    oracle:
+      kind: /ma/skyvale/oracle/0.0.1
+      acl: open
+      init: |
+        (set-init-prop! "name" "Skyvale Oracle")
+        (set-init-prop! "nick" "Oracle")
+        (set-init-prop! "description" "The local Skyvale question-answering service.")
+        (ma-save-state!)

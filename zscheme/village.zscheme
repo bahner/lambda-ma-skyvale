@@ -1,0 +1,78 @@
+;; Skyvale — room-local ASCII animation for operator.
+;;
+;; Include last in .z.scheme, after .z.operator and .z.events: Skyvale captures
+;; the existing on-event handler and forwards all other events to it.
+;;
+;; Commands (only inside the Skyvale room):
+;;   village         start / restart the animation
+;;   village small   use the compact frame set
+;;   village off     stop the animation and restore the room presentation
+;;
+;; Side effects: ephemeral operator place presentation and fixed clock
+;; start/stop notices to the configured clock actor. No config, key, IPFS,
+;; signing, or eval access.
+
+;; Capture the pre-existing handler once. On a repeated load the already-bound
+;; sv-original wins, so Skyvale never wraps its own wrapper; on first load the
+;; unbound read falls into the guard and takes the current handler.
+(define sv-original
+  (guard (err (#t (guard (missing (#t #f)) on-event)))
+    (if sv-original sv-original on-event)))
+(define sv-frames (list " .      .o     \\v/          .: Skyvale :.      *   o.                .  \n   ^    []   /\\           Kiri/          \\          []   /\\         ^   \n  /+\\   /===/  \\===\\   ^    o>  ~..~~..~  \\     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |/|>+-+-+-+-+-+-+-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |# # |^^| # #|/+*+\\[/ \\==============[]/+*+ |# # |^^| # #|/.*+*.\\\n  | |__|____|__|____| _|_ /~~..~~...~..~~...~\\ _|__|____|__|____|  | |__" " .      .o      -v-         .: Skyvale :.      *   o.                .  \n   ^    []   /\\             Kiri         \\          []   /\\         ^   \n  /+\\   /===/  \\===\\   ^      o>.~~..~~.  \\     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-|>+-+-+-+-+-+-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |# # |^^| # #|/+*+\\[]= | ============[]/+*+ |# # |^^| # #|/.*+*.\\\n  | |__|____|__|____| _|_ /~..~~...~..~~...~~\\ _|__|____|__|____|  | |__" " .      o.       /v\\        .: Skyvale :.      *    .                .  \n   ^    []   /\\               Kiri       \\          []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     /  o>..~~..  \\     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-+\\|>+-+-+-+-+-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |# # |^^| # #|/+*+\\[]===\\ /==========[]/+*+ |# # |^^| # #|/.*+*.\\\n  | |__|____|__|____| _|_ /~.~~...~..~~...~.~\\ _|__|____|__|____|  | |__" " .      o.        -v-       .: Skyvale :.      *    .                .  \n   ^    []   /\\               / Kiri     \\          []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     /  ~ o>~..~  \\     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-+-+-|>+-+-+-+-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |# # |^^| # #|/+*+\\[]===== | ========[]/+*+ |# # |^^| # #|/.*+*.\\\n  | |__|____|__|____| _|_ /~~~...~..~~...~..~\\ _|__|____|__|____|  | |__" " .     .o          \\v/      .: Skyvale :.      *    .o               .  \n   ^    []   /\\               /   Kiri   \\          []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     /  ~.. o>.~  \\     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-+-+-+/|>+-+-+-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |# # |^^| # #|/+*+\\[]=======/ \\======[]/+*+ |# # |^^| # #|/.*+*.\\\n  | |__|____|__|____| _|_ /~~...~..~~...~..~~\\ _|__|____|__|____|  | |__" " .     .o           -v-     .: Skyvale :.      *    .o               .  \n   ^    []   /\\               /     Kiri \\          []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     /  .~~.. o>  \\     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-+-+-+-+-|>+-+-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |# # |^^| # #|/+*+\\[]========= | ====[]/+*+ |+ + |^^| + +|/.*+*.\\\n  | |__|____|__|____| _|_ /~...~..~~...~..~~~\\ _|__|____|__|____|  | |__" " .     o.            /v\\    .: Skyvale :.      *    o)               .  \n   ^    []   /\\               /       Kiri          []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     /  ~~..~~. o>\\     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-+-+-+-+-+\\|>+-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |# # |^^| # #|/+*+\\[]===========\\ /==[]/+*+ |+ + |^^| + +|/.*+*.\\\n  | |__|____|__|____| _|_ /~..~..~~...~..~~.~\\ _|__|____|__|____|  | |__" " .     o.             -v-   .: Skyvale :.      *    o)               .  \n   ^    []   /\\               /         Kiri        []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     /  ~..~~..~  o>    ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-+-+-+-+-+-+-|>|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |# # |^^| # #|/+*+\\[]============= | []/+*+ |+ + |^^| + +|/.*+*.\\\n  | |__|____|__|____| _|_ /~.~..~~...~..~~..~\\ _|__|____|__|____|  | |__" " .      .              \\v/  .: Skyvale :.      *    .)               .  \n   ^    []   /\\               /          \\Kiri      []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     /  ~..~~..~  \\<o   ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-+-+-+-+-+-+-+<|\\ /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |# # |^^| # #|/+*+\\[]===============/ \\/+*+ |+ + |^^| + +|/.*+*.\\\n  | |__|____|__|____| _|_ /~~..~~...~..~~...~\\ _|__|____|__|____|  | |__" " .      .             -v-   .: Skyvale :.      *    .)               .  \n   ^    []   /\\               /         Kiri        []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     /  .~~..~~. <o     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-+-+-+-+-+-+<|-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |# # |^^| # #|/+*+\\[]============= | []/+*+ |# # |^^| # #|/.*+*.\\\n  | |__|____|__|____| _|_ /~..~~...~..~~...~~\\ _|__|____|__|____|  | |__" " .      .o           /v\\    .: Skyvale :.      *    .o               .  \n   ^    []   /\\               /       Kiri          []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     /  ~~..~~.<o \\     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-+-+-+-+-+<|/+-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |# # |^^| # #|/+*+\\[]===========\\ /==[]/+*+ |# # |^^| # #|/.*+*.\\\n  | |__|____|__|____| _|_ /~.~~...~..~~...~.~\\ _|__|____|__|____|  | |__" " .      .o          -v-     .: Skyvale :.      *    .o               .  \n   ^    []   /\\               /     Kiri \\          []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     /  ~..~~<o   \\     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-+-+-+-+<|-+-+-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |# # |^^| # #|/+*+\\[]========= | ====[]/+*+ |# # |^^| # #|/.*+*.\\\n  | |__|____|__|____| _|_ /~~~...~..~~...~..~\\ _|__|____|__|____|  | |__" " .      o)         \\v/      .: Skyvale :.      *    o.               .  \n   ^    []   /\\               /   Kiri   \\          []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     /  ~..<o .~  \\     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-+-+-+<|\\+-+-+-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |+ + |^^| + +|/+*+\\[]=======/ \\======[]/+*+ |# # |^^| # #|/.*+*.\\\n  | |__|____|__|____| _|_ /~~...~..~~...~..~~\\ _|__|____|__|____|  | |__" " .      o)        -v-       .: Skyvale :.      *    o.               .  \n   ^    []   /\\               / Kiri     \\          []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     /  .<o .~~.  \\     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-+-+<|-+-+-+-+-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |+ + |^^| + +|/+*+\\[]===== | ========[]/+*+ |# # |^^| # #|/.*+*.\\\n  | |__|____|__|____| _|_ /~...~..~~...~..~~~\\ _|__|____|__|____|  | |__" " .      .)       /v\\        .: Skyvale :.      *   .o                .  \n   ^    []   /\\               Kiri       \\          []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     / <o ..~~..  \\     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+-+<|/+-+-+-+-+-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |+ + |^^| + +|/+*+\\[]===\\ /==========[]/+*+ |# # |^^| # #|/.*+*.\\\n  | |__|____|__|____| _|_ /~..~..~~...~..~~.~\\ _|__|____|__|____|  | |__" " .      .)      -v-         .: Skyvale :.      *   .o                .  \n   ^    []   /\\             Kiri         \\          []   /\\         ^   \n  /+\\   /===/  \\===\\   ^     <o ~..~~..~  \\     ^   /===/  \\===\\   /+\\  \n /.*.\\ /___/ [] \\___\\ /+\\ |-+<|-+-+-+-+-+-+-|  /+\\ /___/ [] \\___\\ /.*.\\ \n/.*+*. |+ + |^^| + +|/+*+\\[]= | ============[]/+*+ |# # |^^| # #|/.*+*.\\\n  | |__|____|__|____| _|_ /~.~..~~...~..~~..~\\ _|__|____|__|____|  | |__"))
+(define sv-mini (list "  .o   Skyvale   \\v/\n  /\\   Kiri         /\\  \n /__\\   o>         /__\\ \n |[]|==/|\\=========|[]| \n_|__|~~/ \\~~~~~~~~~|__|_" "  o.   Skyvale   -v-\n  /\\    Kiri        /\\  \n /__\\    o>        /__\\ \n |[]|===-|-========|[]| \n_|__|~~~ | ~~~~~~~~|__|_" "   .   Skyvale   /v\\\n  /\\     Kiri       /\\  \n /__\\     o>       /__\\ \n |[]|====/|\\=======|[]| \n_|__|~~~~/ \\~~~~~~~|__|_" "   .   Skyvale   -v-\n  /\\      Kiri      /\\  \n /__\\      o>      /__\\ \n |[]|=====-|-======|[]| \n_|__|~~~~~ | ~~~~~~|__|_" "  .o   Skyvale   \\v/\n  /\\       Kiri     /\\  \n /__\\       o>     /__\\ \n |[]|======/|\\=====|[]| \n_|__|~~~~~~/ \\~~~~~|__|_" "  o.   Skyvale   -v-\n  /\\        Kiri    /\\  \n /__\\        o>    /__\\ \n |[]|=======-|-====|[]| \n_|__|~~~~~~~ | ~~~~|__|_" "   .   Skyvale   /v\\\n  /\\         Kiri   /\\  \n /__\\         o>   /__\\ \n |[]|========/|\\===|[]| \n_|__|~~~~~~~~/ \\~~~|__|_" "   .   Skyvale   -v-\n  /\\          Kiri  /\\  \n /__\\          o>  /__\\ \n |[]|=========-|-==|[]| \n_|__|~~~~~~~~~ | ~~|__|_" "  .o   Skyvale   \\v/\n  /\\           Kiri /\\  \n /__\\          <o  /__\\ \n |[]|==========/|\\=|[]| \n_|__|~~~~~~~~~~/ \\~|__|_" "  o.   Skyvale   -v-\n  /\\          Kiri  /\\  \n /__\\         <o   /__\\ \n |[]|=========-|-==|[]| \n_|__|~~~~~~~~~ | ~~|__|_" "   .   Skyvale   /v\\\n  /\\         Kiri   /\\  \n /__\\        <o    /__\\ \n |[]|========/|\\===|[]| \n_|__|~~~~~~~~/ \\~~~|__|_" "   .   Skyvale   -v-\n  /\\        Kiri    /\\  \n /__\\       <o     /__\\ \n |[]|=======-|-====|[]| \n_|__|~~~~~~~ | ~~~~|__|_" "  .o   Skyvale   \\v/\n  /\\       Kiri     /\\  \n /__\\      <o      /__\\ \n |[]|======/|\\=====|[]| \n_|__|~~~~~~/ \\~~~~~|__|_" "  o.   Skyvale   -v-\n  /\\      Kiri      /\\  \n /__\\     <o       /__\\ \n |[]|=====-|-======|[]| \n_|__|~~~~~ | ~~~~~~|__|_" "   .   Skyvale   /v\\\n  /\\     Kiri       /\\  \n /__\\    <o        /__\\ \n |[]|====/|\\=======|[]| \n_|__|~~~~/ \\~~~~~~~|__|_" "   .   Skyvale   -v-\n  /\\    Kiri        /\\  \n /__\\   <o         /__\\ \n |[]|===-|-========|[]| \n_|__|~~~ | ~~~~~~~~|__|_"))
+(define sv-room "did:ma:k51qzi5uqu5djkfqg6jyc4vhoz1qkypjtetx6bqh9l0eoo90cxn8lunlmhm11u#skyvale")
+(define sv-clock "did:ma:k51qzi5uqu5dhy1aclk54lck8jqs13uj0g8zzvu01ofeg9ngi4t1ao4pi25kln")
+(define sv-place-name "Skyvale")
+(define sv-restart-secs 58)
+(define sv-small #f)
+(define sv-active #f)
+(define sv-index 0)
+(define (sv-here) (equal? (#.my.ctx.room) sv-room))
+(define (sv-place description)
+  (#.my.ui!place (shell-quote sv-place-name) (shell-quote description)))
+(define (sv-draw)
+  (sv-place (list-ref (if sv-small sv-mini sv-frames) sv-index)))
+(define (sv-tick)
+  (if (and sv-active (sv-here))
+      (let ((frames (if sv-small sv-mini sv-frames)))
+        (set! sv-index (if (= sv-index (- (length frames) 1)) 0 (+ sv-index 1)))
+        (sv-draw))
+      (set! sv-active #f)))
+(define (sv-fallback event args) (if (and (or (equal? event ":say") (equal? event ":emote")) (not (null? args)) (not (null? (cdr args)))) (display (list event (car (cdr args)))) (display (cons event args))))
+(define sv-auto #t)
+(define sv-last-start 0)
+(define (sv-start)
+  (set! sv-active #t)
+  (sv-draw)
+  (set! sv-last-start (epoch))
+  (msg-send sv-clock "skyvale.clock/start"))
+(define (sv-enter args)
+  (if (and sv-auto (equal? args (list sv-room)) (sv-here))
+      (begin
+        (set! sv-index 0)
+        (if (or (not sv-active) (>= (- (epoch) sv-last-start) sv-restart-secs))
+            (sv-start)
+            (sv-draw)))
+      (if (not (sv-here)) (set! sv-active #f) #f)))
+(define (sv-forward event args) (if sv-original (guard (err (#t (sv-fallback event args))) (sv-original event args)) (if (equal? event ":operator-room") #f (sv-fallback event args))))
+(define (on-event event args) (if (equal? event ":skyvale-frame") (sv-tick) (begin (sv-forward event args) (if (equal? event ":operator-room") (sv-enter args) #f))))
+(define (sv-restore-place)
+  (if (guard (e (#t #f))
+        (and (map? last-room)
+             (snapshot-from-here? last-room)
+             (begin (operator-sync-last-room!) #t)))
+      #t
+      (sv-place "")))
+(define (village . words)
+  (if (sv-here)
+      (if (and (not (null? words)) (equal? (car words) "off"))
+          (begin
+            (set! sv-auto #f)
+            (set! sv-active #f)
+            (sv-restore-place)
+            (msg-send sv-clock "skyvale.clock/stop"))
+          (begin
+            (set! sv-auto #t)
+            (set! sv-small (and (not (null? words)) (equal? (car words) "small")))
+            (sv-start)))
+      (display "Enter Skyvale first.")))
